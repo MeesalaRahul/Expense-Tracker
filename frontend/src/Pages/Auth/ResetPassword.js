@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import axios from "axios";
 import toast, { Toaster } from "react-hot-toast";
 import "./auth.css";
+import { host } from "../../utils/ApiRequest";
 
 const ResetPassword = () => {
   const { token } = useParams();
@@ -18,7 +19,7 @@ const ResetPassword = () => {
     setLoading(true);
     try {
       const { data } = await axios.post(
-        `https://expense-tracker-backend-k3xp.onrender.com/api/auth/reset-password/${token}`,
+        `${host}/api/auth/reset-password/${token}`,
         { password }
       );
       toast.success(data.message);

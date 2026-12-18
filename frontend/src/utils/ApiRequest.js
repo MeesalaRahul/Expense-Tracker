@@ -1,5 +1,5 @@
-export const host = "https://expense-tracker-backend-k3xp.onrender.com";
-//const host = "http://localhost:5000";
+export const host = process.env.REACT_APP_API_URL ||
+  (process.env.NODE_ENV === "development" ? "http://localhost:5000" : "");
 export const setAvatarAPI = `${host}/api/auth/setAvatar`;
 export const registerAPI = `${host}/api/auth/register`;
 export const loginAPI = `${host}/api/auth/login`;

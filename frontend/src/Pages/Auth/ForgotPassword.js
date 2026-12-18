@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import axios from "axios";
 import toast, { Toaster } from "react-hot-toast";
 import "./auth.css";
+import { host } from "../../utils/ApiRequest";
 
 const ForgotPassword = () => {
   const [email, setEmail] = useState("");
@@ -17,7 +18,7 @@ const ForgotPassword = () => {
     setLoading(true);
     try {
       const { data } = await axios.post(
-        "https://expense-tracker-backend-k3xp.onrender.com/api/auth/forgot-password",
+        `${host}/api/auth/forgot-password`,
         { email }
       );
       toast.success(data.message);

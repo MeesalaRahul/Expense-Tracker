@@ -158,7 +158,7 @@ export const forgotPasswordController = async (req, res) => {
     user.resetPasswordExpire = Date.now() + 15 * 60 * 1000; // 15 mins
     await user.save();
 
-    const resetUrl = `https://expense-tracker-frontend-h5nu.onrender.com/resetPassword/${resetToken}`;
+    const resetUrl = `${process.env.CLIENT_URL || "http://localhost:3000"}/resetPassword/${resetToken}`;
 
     let testAccount = await nodemailer.createTestAccount();
 
