@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Wallet,
@@ -17,12 +17,13 @@ import {
   Film,
 } from 'lucide-react'
 import { parse, categories, summarize, csv } from '../ledger.mjs'
-import { online, read, request, money, dateString } from '../request.mjs'
+import { online, request, money, dateString } from '../request.mjs'
+import { openBrowserLedger } from './browser-ledger.mjs'
+import { Login } from './login.jsx'
 import { Modal } from '../modal.jsx'
 import '../base.css'
 import './ledger.css'
 
-const store = 'rm:ledger:v2'
 const symbol = {
   Salary: Landmark,
   Transportation: Car,
@@ -32,22 +33,6 @@ const symbol = {
   Medical: Stethoscope,
   Entertainment: Film,
 }
-const samples = [
-  ['Monthly salary', 'Salary', 52500],
-  ['Corner store', 'Groceries', 1420],
-  ['Metro pass', 'Transportation', 720],
-  ['Movie night', 'Entertainment', 560],
-  ['Apartment', 'Rent', 14500],
-  ['Lunch', 'Food', 395],
-  ['Electricity', 'Utilities', 1120],
-].map(([title, category, amount], i) => ({
-  id: 'sample' + i,
-  title,
-  category,
-  kind: i ? 'expense' : 'income',
-  date: dateString(-i),
-  paise: amount * 100,
-}))
 const colors = [
   '#10735b',
   '#ca774c',
@@ -74,13 +59,14 @@ function saveFile(rows) {
   setTimeout(() => URL.revokeObjectURL(url), 2000)
 }
 function App() {
-  const [rows, setRows] = useState(() => (online ? [] : read(store, samples)))
-  const [account, setAccount] = useState(online ? null : 'Demo')
+  const [rows, setRows] = useState([])
+  const [account, setAccount] = useState(online ? null : '')
+  const saveLocal = useRef(null)
+  const channel = useRef(null)
   const [filter, filterBy] = useState(empty),
     [dialog, open] = useState(null),
     [error, setError] = useState(''),
-    [waiting, busy] = useState(false),
-    [register, toggle] = useState(false)
+    [waiting, busy] = useState(false)
   const display = rows
     .filter(
       (r) =>
@@ -112,36 +98,78 @@ function App() {
       setError('')
     }
   }
+  function lock() {
+    saveLocal.current = null
+    setRows([])
+    setAccount('')
+    filterBy(empty)
+    open(null)
+    setError('')
+  }
   async function act(fn) {
+    if (waiting) return
     busy(true)
     setError('')
     try {
       await fn()
     } catch (e) {
+      if (e.message === 'Sign in again.') lock()
       setError(e.message)
-      if (e.message === 'Sign in again.') {
-        setAccount('')
-        setRows([])
-        open(null)
-      }
     } finally {
       busy(false)
     }
   }
-  async function load() {
-    const r = await request('entries')
-    setAccount(r.email)
-    setRows(r.rows)
+  function unlock({ email, rows, save }) {
+    saveLocal.current = save
+    setAccount(email)
+    setRows(rows)
+    filterBy(empty)
+    open(null)
   }
   useEffect(() => {
-    if (online)
-      load().catch((e) => {
-        setAccount('')
-        if (e.message !== 'Sign in again.') setError(e.message)
-      })
+    const restore = (event) => {
+      if (event.persisted) window.location.reload()
+    }
+    window.addEventListener('pageshow', restore)
+    if (online) {
+      if (window.BroadcastChannel) {
+        channel.current = new BroadcastChannel('ledger-session')
+        channel.current.onmessage = lock
+      }
+      request('entries')
+        .then(unlock)
+        .catch((e) => {
+          setAccount('')
+          if (e.message !== 'Sign in again.') setError(e.message)
+        })
+    }
+    return () => {
+      window.removeEventListener('pageshow', restore)
+      channel.current?.close()
+    }
   }, [])
-  function update(next) {
-    if (!online) localStorage.setItem(store, JSON.stringify(next))
+  function authenticate(event, register) {
+    event.preventDefault()
+    const { email, password, confirm } = Object.fromEntries(new FormData(event.currentTarget))
+    act(async () => {
+      if (register && password !== confirm) throw Error('The passwords do not match.')
+      if (!online) return unlock(await openBrowserLedger({ email, password }, register))
+      const user = await request(register ? 'register' : 'login', 'POST', { email, password })
+      channel.current?.postMessage('changed')
+      unlock(await request('entries', 'GET', undefined, user.email))
+    })
+  }
+  function signOut() {
+    act(async () => {
+      if (online) {
+        await request('logout', 'POST', {}, account)
+        channel.current?.postMessage('changed')
+      }
+      lock()
+    })
+  }
+  async function update(next) {
+    if (!online) await saveLocal.current(next)
     setRows(next)
     open(null)
   }
@@ -149,27 +177,17 @@ function App() {
     event.preventDefault()
     const d = Object.fromEntries(new FormData(event.currentTarget))
     act(async () => {
-      if (!account) {
-        await request(register ? 'register' : 'login', 'POST', d)
-        await load()
-        return
-      }
       const { id } = dialog
-      if (dialog.reset) {
-        update(samples)
-        filterBy(empty)
-        return
-      }
       if (dialog.remove) {
-        if (online) await request('entries/' + id, 'DELETE', {})
-        update(rows.filter((r) => r.id !== id))
+        if (online) await request('entries/' + id, 'DELETE', {}, account)
+        await update(rows.filter((r) => r.id !== id))
         return
       }
       const record = parse({ ...d, paise: Math.round(Number(d.amount) * 100) })
       const r = online
-        ? await request(id ? 'entries/' + id : 'entries', id ? 'PUT' : 'POST', record)
+        ? await request(id ? 'entries/' + id : 'entries', id ? 'PUT' : 'POST', record, account)
         : { ...record, id: id || crypto.randomUUID() }
-      update(id ? rows.map((a) => (a.id === id ? r : a)) : [r, ...rows])
+      await update(id ? rows.map((a) => (a.id === id ? r : a)) : [r, ...rows])
       filterBy(empty)
     })
   }
@@ -186,74 +204,38 @@ function App() {
             <Wallet size={28} />
             Ledger
           </div>
-          {account && (
-            <div className="actions">
-              <span className="muted">
-                {online ? account : 'Sample account · This browser only'}
-              </span>
-              {online ? (
-                <button
-                  onClick={() =>
-                    act(async () => {
-                      await request('logout', 'POST', {})
-                      setRows([])
-                      setAccount('')
-                      filterBy(empty)
-                    })
-                  }
-                >
-                  <LogOut size={16} />
-                  Sign out
-                </button>
-              ) : (
-                <button onClick={() => open({ reset: true })}>Reset demo</button>
-              )}
+          {account ? (
+            <div className="actions identity">
+              <span className="muted">{account}</span>
+              <button disabled={waiting} onClick={signOut}>
+                <LogOut size={16} /> Sign out
+              </button>
             </div>
+          ) : (
+            <span className="muted">Personal expense tracker</span>
           )}
         </div>
       </header>
-      <main className="wrap">
+      <main className={account ? 'wrap' : 'wrap welcome'}>
         {account === null ? (
           <p>Opening ledger…</p>
         ) : !account ? (
-          <form className="panel form login" onSubmit={submit}>
-            <h2>{register ? 'Create your account' : 'Welcome back'}</h2>
-            <label>
-              Email
-              <input name="email" type="email" required autoComplete="username" />
-            </label>
-            <label>
-              Password
-              <input
-                name="password"
-                type="password"
-                required
-                minLength={10}
-                maxLength={128}
-                autoComplete={register ? 'new-password' : 'current-password'}
-              />
-            </label>
-            <small>Use at least 10 characters.</small>
-            {alert}
-            <button disabled={waiting} className="primary">
-              {register ? 'Create account' : 'Sign in'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                toggle(!register)
-                setError('')
-              }}
-            >
-              {register ? 'Sign in instead' : 'Create account'}
-            </button>
-          </form>
+          <Login
+            submit={authenticate}
+            error={error}
+            waiting={waiting}
+            clearError={() => setError('')}
+          />
         ) : (
           <>
             <div className="title">
               <div>
                 <h1>Money overview</h1>
-                <p className="muted">Totals reflect the transactions in view.</p>
+                <p className="muted">
+                  {rows.length
+                    ? 'Totals reflect the transactions in view.'
+                    : 'Add your first income or expense to get started.'}
+                </p>
               </div>
               <div className="actions">
                 <button disabled={!display.length} onClick={() => saveFile(display)}>
@@ -279,42 +261,44 @@ function App() {
                 </div>
               ))}
             </div>
-            <section className="filters panel">
-              <label className="search">
-                Search
-                <input placeholder="Title or category" type="search" {...field('q')} />
-              </label>
-              <label>
-                Type
-                <select {...field('kind')}>
-                  <option value="">All types</option>
-                  <option value="income">Income</option>
-                  <option value="expense">Expenses</option>
-                </select>
-              </label>
-              <label>
-                Category
-                <select {...field('category')}>
-                  <option value="">All categories</option>
-                  {categories.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                From
-                <input type="date" {...field('from')} />
-              </label>
-              <label>
-                To
-                <input type="date" {...field('to')} />
-              </label>
-              <button onClick={() => filterBy(empty)}>Clear</button>
-            </section>
+            {rows.length > 0 && (
+              <section className="filters panel">
+                <label className="search">
+                  Search
+                  <input placeholder="Title or category" type="search" {...field('q')} />
+                </label>
+                <label>
+                  Type
+                  <select {...field('kind')}>
+                    <option value="">All types</option>
+                    <option value="income">Income</option>
+                    <option value="expense">Expenses</option>
+                  </select>
+                </label>
+                <label>
+                  Category
+                  <select {...field('category')}>
+                    <option value="">All categories</option>
+                    {categories.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  From
+                  <input type="date" {...field('from')} />
+                </label>
+                <label>
+                  To
+                  <input type="date" {...field('to')} />
+                </label>
+                <button onClick={() => filterBy(empty)}>Clear</button>
+              </section>
+            )}
             {filter.from > filter.to && filter.to && (
               <p className="error">Choose an end date on or after the start date.</p>
             )}
-            <div className="board">
+            <div className={rows.length ? 'board' : 'board fresh'}>
               <section className="panel">
                 <div className="row">
                   <h2>Transactions</h2>
@@ -322,8 +306,21 @@ function App() {
                     {display.length} {display.length === 1 ? 'record' : 'records'}
                   </small>
                 </div>
-                {!display.length && (
-                  <p className="empty">No transactions in this view. Add one or clear filters.</p>
+                {!rows.length ? (
+                  <div className="empty first-entry">
+                    <Receipt size={32} aria-hidden="true" />
+                    <h3>No transactions yet</h3>
+                    <div className="actions">
+                      <button onClick={() => open({ kind: 'income', category: 'Salary' })}>
+                        <Plus size={16} /> Add income
+                      </button>
+                      <button onClick={() => open({ kind: 'expense' })}>
+                        <Plus size={16} /> Add expense
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  !display.length && <p className="empty">No transactions match your filters.</p>
                 )}
                 {display.map((r) => {
                   const Icon = symbol[r.category] || Receipt
@@ -389,7 +386,11 @@ function App() {
                     ))}
                   </>
                 ) : (
-                  <p className="empty">No expenses in this view.</p>
+                  <p className="empty">
+                    {rows.length
+                      ? 'No expenses in this view.'
+                      : 'Your chart will appear after you add an expense.'}
+                  </p>
                 )}
               </aside>
             </div>
@@ -397,28 +398,23 @@ function App() {
         )}
       </main>
       <footer className="wrap">
-        Ledger &nbsp;/&nbsp; INR {online ? '' : ' · Sample data, saved on this device'}
+        Ledger &nbsp;/&nbsp; INR{' '}
+        {online ? ' · Saved to your account' : ' · Saved in this browser only'}
       </footer>
       {dialog && (
         <Modal
           close={close}
           title={
-            dialog.reset
-              ? 'Restore sample data?'
-              : dialog.remove
-                ? 'Delete transaction?'
-                : dialog.id
-                  ? 'Edit transaction'
-                  : 'New transaction'
+            dialog.remove
+              ? 'Delete transaction?'
+              : dialog.id
+                ? 'Edit transaction'
+                : 'New transaction'
           }
         >
           <form className="form" onSubmit={submit}>
-            {dialog.reset || dialog.remove ? (
-              <p>
-                {dialog.reset
-                  ? 'This replaces your demo entries with the original sample.'
-                  : 'Remove ' + dialog.title + ' from this ledger?'}
-              </p>
+            {dialog.remove ? (
+              <p>Remove {dialog.title} from this ledger?</p>
             ) : (
               <>
                 <label>
@@ -477,7 +473,7 @@ function App() {
                 Cancel
               </button>
               <button disabled={waiting} className="primary">
-                {dialog.reset ? 'Reset' : dialog.remove ? 'Delete' : 'Save transaction'}
+                {dialog.remove ? 'Delete' : 'Save transaction'}
               </button>
             </div>
           </form>

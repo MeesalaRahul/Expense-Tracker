@@ -1,23 +1,25 @@
 export const online = document.documentElement.dataset.mode === 'server'
-export async function request(url, method = 'GET', data) {
+export async function request(url, method = 'GET', data, account) {
   const r = await fetch('./api/' + url, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(account ? { 'X-Ledger-Account': encodeURIComponent(account) } : {}),
+    },
     body: data ? JSON.stringify(data) : undefined,
   })
   const body = await r.json()
   if (!r.ok) throw Error(body.error || 'Could not save the change')
   return body
 }
-export function read(key, fallback) {
-  try {
-    return JSON.parse(localStorage.getItem(key)) ?? fallback
-  } catch {
-    return fallback
-  }
-}
-export const money = (n) =>
-  '₹' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n)
+const rupees = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  maximumFractionDigits: 0,
+  minimumFractionDigits: 0,
+})
+const withPaise = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
+export const money = (n) => (Number.isInteger(n) ? rupees : withPaise).format(n)
 export function dateString(days = 0) {
   const d = new Date()
   d.setDate(d.getDate() + days)

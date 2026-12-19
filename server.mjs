@@ -50,15 +50,19 @@ http.post(['/api/login', '/api/register'], async (req, res) => {
     })
     .json({ email })
 })
-http.post('/api/logout', async (req, res) => {
-  await db.remove('sessions', sessionId(req))
-  res.clearCookie(cookie).json({ ok: true })
-})
 http.use('/api', async (req, res, next) => {
   const session = await db.find('sessions', sessionId(req))
   if (!session || new Date(session.expiry).valueOf() <= Date.now()) fail(401, 'Sign in again.')
+  // A different tab can replace the cookie. Reject stale forms before saving.
+  // Only the server-side session determines which account owns each entry.
+  const expected = req.get('X-Ledger-Account')
+  if (expected && expected !== encodeURIComponent(session.email)) fail(401, 'Sign in again.')
   res.locals.owner = session.email
   next()
+})
+http.post('/api/logout', async (req, res) => {
+  await db.remove('sessions', sessionId(req))
+  res.clearCookie(cookie).json({ ok: true })
 })
 http.get('/api/entries', async (req, res) =>
   res.json({ email: res.locals.owner, rows: await db.list(res.locals.owner) }),

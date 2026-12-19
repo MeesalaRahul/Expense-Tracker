@@ -8,9 +8,169 @@
 dialog::backdrop {
   background: #0c221e80;
 }
+.welcome {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  padding: clamp(1.5rem, 5vh, 4rem) 0 0;
+}
 .login {
-  max-width: 440px;
-  margin: 4rem auto;
+  width: min(100%, 920px);
+  display: grid;
+  grid-template-columns: 0.95fr 1.05fr;
+  border-radius: 24px;
+  background: white;
+  overflow: hidden;
+  box-shadow:
+    0 16px 60px #1338290d,
+    0 0 0 1px var(--line);
+}
+.intro,
+.auth {
+  padding: clamp(2rem, 4vw, 3.3rem);
+  align-content: center;
+  min-width: 0;
+}
+.intro {
+  background: radial-gradient(circle at 70% 10%, #216e57, transparent 60%), #0d483d;
+  color: white;
+}
+.wallet-art {
+  display: block;
+  width: min(92%, 275px);
+  margin: 0 auto 1.5rem;
+}
+.intro h2,
+.auth h1 {
+  font-size: clamp(1.85rem, 3vw, 2.2rem);
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+}
+.intro p {
+  color: #d2ecdf;
+  margin: 0.9rem 0 1.7rem;
+}
+.storage-note {
+  display: flex;
+  gap: 0.65rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid #ffffff3b;
+  font-size: 0.875rem;
+  color: #e2f4eb;
+}
+.storage-note svg {
+  margin-top: 2px;
+}
+.auth {
+  gap: 1.25rem;
+}
+.auth p.muted {
+  margin-top: 0.6rem;
+}
+.auth-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-top: 0.4rem;
+}
+.auth-input > svg,
+.auth-input > button {
+  position: absolute;
+  color: var(--muted);
+}
+.auth-input > svg {
+  left: 0.85rem;
+  pointer-events: none;
+}
+.auth-input > button {
+  right: 0.42rem;
+}
+.auth-input input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.78rem 2.65rem;
+  border-color: #c1d1c8;
+}
+.auth-input input[type='email'] {
+  padding-right: 0.9rem;
+}
+.auth small {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 0.84rem;
+}
+.auth .primary {
+  padding: 0.85rem;
+}
+.switch {
+  text-align: center;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+.switch button {
+  color: var(--brand);
+  padding: 0.2rem;
+  background: none;
+  border: 0;
+  font-weight: 700;
+}
+.switch button:hover {
+  text-decoration: underline;
+}
+.identity span {
+  overflow-wrap: anywhere;
+}
+.fresh {
+  margin-top: 1.2rem;
+}
+.first-entry > svg {
+  color: var(--brand);
+}
+.first-entry h3 {
+  margin: 0.6rem 0 1.2rem;
+}
+.first-entry .actions {
+  justify-content: center;
+}
+@media (max-width: 740px) {
+  .welcome {
+    align-items: start;
+    min-height: auto;
+  }
+  .login {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 480px;
+    border-radius: 18px;
+  }
+  .auth {
+    padding: 1.6rem 1.25rem;
+    gap: 1rem;
+  }
+  .intro {
+    display: flex;
+    align-items: center;
+    padding: 1rem 1.25rem;
+    gap: 0.75rem;
+  }
+  .intro h2,
+  .intro p,
+  .storage-note svg {
+    display: none;
+  }
+  .intro .wallet-art {
+    width: 23%;
+    margin: 0;
+    flex-shrink: 0;
+  }
+  .storage-note {
+    border: 0;
+    padding: 0;
+    font-size: 0.82rem;
+  }
+  .identity {
+    width: 100%;
+    justify-content: space-between;
+  }
 }
 .totals,
 .board,
