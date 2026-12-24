@@ -61,7 +61,7 @@ export function Login({ submit, waiting, error, clearError }) {
           {online ? <Server size={19} /> : <Monitor size={19} />}
           <span>
             {online
-              ? 'Sign in on any device connected to this server.'
+              ? 'Sign in on any device to see your saved entries. Use fictional data for this demo.'
               : 'Saved in this browser only. Return here to sign in. Clearing site data deletes your records.'}
           </span>
         </div>

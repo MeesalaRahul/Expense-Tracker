@@ -2,7 +2,15 @@
 
 [Try Ledger in the portfolio](https://meesalarahul.github.io/Portfolio/expenses/). Track income and expenses in rupees, search transactions, compare spending across ten categories and export a CSV.
 
-## Use the portfolio version
+## Use the hosted app
+
+[Open Ledger](https://meesala-rahul-portfolio.closeddell2.chatgpt.site/expenses/). Create a demo account and sign in from another browser to see your saved entries. New accounts start at zero. Use fictional data and a unique password. No earlier browser data is uploaded automatically.
+
+The hosted API in worker.mjs uses Cloudflare Workers and D1. The [portfolio hosting code](https://github.com/MeesalaRahul/Portfolio/tree/main/hosting) supplies account sessions, database migrations and tests.
+
+## Earlier browser-only accounts
+
+[Open the earlier local version](https://meesalarahul.github.io/Portfolio/expenses/?local=1) in the original browser profile.
 
 Choose **Create account**, enter a test email and choose a unique password of 10–128 characters. Each new account starts with ₹0 income, ₹0 expenses and no transactions. Add income or expenses, then use **Sign out**. Sign in with the same email and password to return to your saved entries. Email matching ignores case.
 
